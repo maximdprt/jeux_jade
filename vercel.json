@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": null,
+  "outputDirectory": ".",
+  "regions": ["cdg1"],
+  "functions": { "api/salon.js": { "maxDuration": 300 } },
+  "headers": [{ "source": "/(assets|lib)/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }] }]
+}

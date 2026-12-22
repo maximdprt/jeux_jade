@@ -1,0 +1,43 @@
+// Sons et musique fabriqués en direct (aucun fichier audio à télécharger).
+const R = (a, b) => a + Math.random() * (b - a);
+export class Sound {
+  constructor() { this.vm = .6; this.vs = .8; this.ctx = null; this.mode = null; this.int = 0; }
+  start() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => { }); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; try { this.ctx = new A(); } catch { return; } const c = this.ctx;
+    this.comp = c.createDynamicsCompressor(); this.comp.threshold.value = -14; this.comp.ratio.value = 4; this.comp.connect(c.destination); this.sfx = c.createGain(); this.mus = c.createGain(); this.sfx.connect(this.comp); this.mus.connect(this.comp);
+    this.nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate); const d = this.nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // réverbération courte de stade
+    const ir = c.createBuffer(2, c.sampleRate * 1.3, c.sampleRate); for (let k = 0; k < 2; k++) { const q = ir.getChannelData(k); for (let i = 0; i < q.length; i++) q[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / q.length, 3.2); } this.rev = c.createConvolver(); this.rev.buffer = ir; const rg = c.createGain(); rg.gain.value = .22; this.rev.connect(rg); rg.connect(this.comp);
+    // public
+    const s = c.createBufferSource(); s.buffer = this.nb; s.loop = true; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 620; f.Q.value = .55; this.cf = f; this.cg = c.createGain(); this.cg.gain.value = 0; s.connect(f); f.connect(this.cg); this.cg.connect(this.sfx); s.start(); this.vols(); this.next = c.currentTime + .1; this.beat = 0; this.timer = setInterval(() => this.tick(), 60);
+  }
+  vols() { if (!this.ctx) return; this.sfx.gain.value = this.vs * this.vs; this.mus.gain.value = this.vm * this.vm * .55; }
+  tone(f, d, o = {}) { const c = this.ctx; if (!c) return; const t = o.at || c.currentTime, s = c.createOscillator(), g = c.createGain(); s.type = o.w || 'sine'; s.frequency.setValueAtTime(f, t); if (o.f1) s.frequency.exponentialRampToValueAtTime(o.f1, t + d); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(o.g ?? .3, t + (o.a ?? .004)); g.gain.exponentialRampToValueAtTime(.0008, t + d); s.connect(g); this.out(g, o); s.start(t); s.stop(t + d + .02); }
+  noise(d, o = {}) { const c = this.ctx; if (!c) return; const t = o.at || c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nb; s.loop = true; f.type = o.t || 'bandpass'; f.frequency.setValueAtTime(o.f || 1200, t); if (o.f1) f.frequency.exponentialRampToValueAtTime(o.f1, t + d); f.Q.value = o.q ?? .9; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(o.g ?? .3, t + (o.a ?? .003)); g.gain.exponentialRampToValueAtTime(.0008, t + d); s.connect(f); f.connect(g); this.out(g, o); s.start(t, R(0, 1.5)); s.stop(t + d + .02); }
+  out(g, o) { const c = this.ctx; let n = g; if (o.pan) { const p = c.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, o.pan)); g.connect(p); n = p; } n.connect(o.m ? this.mus : this.sfx); if (o.r) n.connect(this.rev); }
+  hit(k, pw, pan, perf) { // impact du ballon
+    const p = { pan, r: 1 }; if (k === 'spike' || k === 'serve') { this.noise(.09, { ...p, f: 2400, f1: 700, g: .5 * pw + .2, q: .5 }); this.tone(230 + 60 * pw, .16, { ...p, f1: 62, g: .75, w: 'triangle' }); this.noise(.3, { ...p, t: 'highpass', f: 3500, f1: 900, g: .12 * pw }); } else if (k === 'set') { this.noise(.05, { ...p, f: 1500, g: .16 }); this.tone(330, .09, { ...p, f1: 190, g: .28 }); } else { this.noise(.06, { ...p, f: 900, g: .28 }); this.tone(190, .13, { ...p, f1: 88, g: .5 }); }
+    if (perf) [0, .05, .1].forEach((d, i) => this.tone([1046, 1318, 1568][i], .22, { at: this.ctx?.currentTime + d, g: .1, w: 'triangle', r: 1 }));
+  }
+  block(o, pan) { this.noise(.12, { pan, f: 1600, f1: 300, g: .55, r: 1 }); this.tone(150, .22, { pan, f1: 48, g: .8, w: 'triangle', r: 1 }); if (o === 'kill') this.noise(.35, { pan, t: 'lowpass', f: 700, f1: 90, g: .5, r: 1 }); }
+  ground(v, pan) { const k = Math.min(1, v / 18); this.tone(120, .16, { pan, f1: 45, g: .3 + .5 * k, r: 1 }); this.noise(.12, { pan, t: 'lowpass', f: 900, f1: 200, g: .2 + .3 * k }); }
+  net() { this.noise(.22, { f: 2600, f1: 1200, g: .16, q: 2 }); this.tone(170, .1, { f1: 110, g: .16 }); }
+  jump() { this.noise(.1, { f: 500, f1: 1100, g: .07 }); } dive() { this.noise(.32, { t: 'lowpass', f: 1300, f1: 250, g: .26 }); } whiff() { this.noise(.13, { f: 900, f1: 2300, g: .08, q: 1.6 }); }
+  step() { this.noise(.035, { t: 'lowpass', f: R(500, 800), g: .05 }); }
+  whistle(long) { const c = this.ctx; if (!c) return; for (const f of [2350, 2480]) { const t = c.currentTime, d = long ? .75 : .32, s = c.createOscillator(), l = c.createOscillator(), lg = c.createGain(), g = c.createGain(); s.frequency.value = f; s.type = 'triangle'; l.frequency.value = 27; lg.gain.value = 60; l.connect(lg); lg.connect(s.frequency); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.075, t + .02); g.gain.setValueAtTime(.075, t + d - .05); g.gain.linearRampToValueAtTime(0, t + d); s.connect(g); g.connect(this.sfx); g.connect(this.rev); s.start(t); l.start(t); s.stop(t + d); l.stop(t + d); } }
+  crowd(v, d = 1.6) { if (!this.ctx) return; const t = this.ctx.currentTime, g = this.cg.gain; g.cancelScheduledValues(t); g.setValueAtTime(Math.max(.0001, g.value), t); g.linearRampToValueAtTime(.05 + .3 * v, t + .16); g.setTargetAtTime(this.mode === 'match' ? .045 : 0, t + d * .5, d * .45); this.cf.frequency.setTargetAtTime(620 + v * 520, t, .1); this.cf.frequency.setTargetAtTime(620, t + d * .6, .5); if (v > .6) for (let i = 0; i < 5; i++) this.roar(t + R(0, .4), R(-.8, .8)); }
+  roar(at, pan) { const f = R(130, 280); this.tone(f, R(.35, .7), { at, pan, f1: f * R(1.3, 1.9), g: .045, w: 'sawtooth', a: .08, r: 1 }); }
+  ui(k) { if (k === 'go') { this.tone(392, .12, { w: 'triangle', g: .22 }); this.tone(587, .2, { at: this.ctx?.currentTime + .07, w: 'triangle', g: .22 }); } else if (k === 'no') { this.tone(180, .16, { w: 'square', g: .06 }); } else if (k === 'buy') [523, 659, 784, 1046].forEach((f, i) => this.tone(f, .3, { at: this.ctx?.currentTime + i * .07, w: 'triangle', g: .18, r: 1 })); else { this.noise(.03, { f: 1800, g: .1 }); this.tone(420, .06, { w: 'triangle', g: .12 }); } }
+  jingle(win) { const c = this.ctx; if (!c) return; const n = win ? [523, 659, 784, 1046, 784, 1046, 1318] : [392, 370, 330, 262], s = win ? .12 : .24; n.forEach((f, i) => { this.tone(f, win ? .4 : .5, { at: c.currentTime + i * s, w: 'triangle', g: .24, r: 1 }); this.tone(f / 2, .4, { at: c.currentTime + i * s, w: 'sine', g: .16 }); }); }
+  music(mode) { this.mode = mode; if (this.ctx && this.cg) this.cg.gain.setTargetAtTime(mode === 'match' ? .045 : 0, this.ctx.currentTime, .5); }
+  tick() { // séquenceur : tambours tribaux, basse, marimba
+    const c = this.ctx; if (!c || !this.mode || this.vm < .01) { if (c) this.next = c.currentTime + .1; return; } if (this.next < c.currentTime - .5) this.next = c.currentTime + .05; const mt = this.mode === 'match', bpm = mt ? 124 : 104, s16 = 60 / bpm / 4;
+    while (this.next < c.currentTime + .18) {
+      const b = this.beat++, i = b % 16, bar = (b / 16 | 0) % 8, at = this.next + (i % 2 ? s16 * .12 : 0), o = { at, m: 1 }; const ch = [[0, 4, 7], [0, 4, 7], [5, 9, 12], [5, 9, 12], [7, 11, 14], [5, 9, 12], [0, 4, 7], [7, 11, 14]][bar], N = n => 220 * Math.pow(2, (n + 3) / 12);
+      const kick = mt ? [0, 6, 8, 14] : [0, 8, 11], tom = mt ? [3, 5, 10, 12, 13] : [4, 6, 14]; if (kick.includes(i)) this.tone(118, .24, { ...o, f1: 42, g: .62 }); if (tom.includes(i)) this.tone([176, 150, 132, 196, 158][(i + bar) % 5], .17, { ...o, f1: 92, g: .26, w: 'triangle' }); if (i % 2 === 0) this.noise(.035, { ...o, t: 'highpass', f: 6800, g: i % 4 === 2 ? .085 : .04 }); if (i % 8 === 4) this.noise(.1, { ...o, f: 1900, g: .15, q: .7 });
+      if (mt ? [0, 3, 6, 8, 11, 14].includes(i) : [0, 6, 10].includes(i)) this.tone(N(ch[0] - 24 + (i === 11 ? 7 : 0)), .24, { ...o, g: .3, w: 'triangle' });
+      const mel = mt ? [0, , 1, , 2, , 1, 2, , 0, , 2, , 1, , 2] : [0, , , 1, , , 2, , 1, , , 2, , , 0, ,], mb = mel[i]; if (mb != null && (mt ? this.int > .15 || bar % 2 : 1)) { const f = N(ch[mb] + (bar % 4 === 3 && i > 8 ? 12 : 0)); this.tone(f, .3, { ...o, g: .12, w: 'sine' }); this.tone(f * 4, .09, { ...o, g: .03, w: 'sine' }); }
+      if (bar > 3 && i % 8 === 0) { const f = N(ch[(b / 8 | 0) % 3] + 12); this.tone(f, .55, { ...o, g: .04, w: 'square' }); } this.next += s16;
+    }
+  }
+}

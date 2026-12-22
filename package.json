@@ -1,0 +1,1 @@
+{ "name": "dino-smash", "version": "1.0.0", "private": true, "engines": { "node": ">=20" }, "type": "module", "description": "Volley arcade 3D avec des dinosaures", "scripts": { "start": "node server.mjs", "test": "node tests/matchs.mjs" }, "dependencies": { "ws": "^8.18.0" } }

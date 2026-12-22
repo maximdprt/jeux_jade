@@ -1,0 +1,62 @@
+// Interface pendant le match.
+import { S } from './save.js';
+import { ROLES, COMBO } from './sim.js';
+import { keyName, keyOf } from './game.js';
+import { TEAM } from './actor.js';
+const $ = (t, c, p, h) => { const e = document.createElement(t); if (c) e.className = c; if (h != null) e.innerHTML = h; p && p.append(e); return e; };
+export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const V = { x: 0, y: 0, z: 0 };
+export class Hud {
+  constructor(root, onPause) { this.root = root; this.onPause = onPause; addEventListener('resize', () => this.size()); this.size(); }
+  size() { this.root.style.setProperty('--hs', Math.max(.62, Math.min(1.35, Math.min(innerWidth, innerHeight * 1.78) / 1320))); }
+  begin(g) {
+    const m = g.m, R = this.root; R.innerHTML = ''; R.hidden = false; this.g = g; this.pops = []; const mt = g.me ? g.me.team : 0; const top = $('div', 'hud-top', R);
+    if (!m.drill) { top.innerHTML = `<div class="sb"><div class="t a">${esc(m.teams[0].name)}</div><div class="m">0 - 0</div><div class="t b">${esc(m.teams[1].name)}</div></div><div class="si"><span class="st"></span></div><div class="dots"><i></i><i></i><i></i></div>`; this.sc = top.querySelector('.m'); this.st = top.querySelector('.st'); this.dt = [...top.querySelectorAll('.dots i')]; this.dw = top.querySelector('.dots'); }
+    else { top.innerHTML = `<div class="sb"><div class="m" style="border-radius:.4em">0 pt</div></div><div class="si"><span class="st"></span></div>`; this.sc = top.querySelector('.m'); this.st = top.querySelector('.st'); this.dt = null; }
+    this.srv = $('div', 'srv', R); this.srv.hidden = true; this.tags = m.players.map(p => { const e = $('div', 'nt' + (p === g.me ? ' me' : '') + (p.team !== mt ? ' far' : ''), R, `<b>${p.level | 0}</b>${esc(p.name)}`); e.style.setProperty('--c', TEAM[p.team].c); return e; });
+    this.tome = $('div', 'tome', R); this.tome.hidden = true; this.cg = $('div', 'cg', R, '<u></u><i></i>'); this.cg.hidden = true; this.offb = $('div', 'offb', R); this.offb.style.backgroundImage = `url(assets/balls/${g.cfg.ball}.webp)`; this.offb.hidden = true;
+    if (g.me) { const p = g.me; this.mec = $('div', 'mec', R, `<div class="f" style="background-image:url(assets/portraits/${esc(p.skin)}.webp)"></div><div><div class="n">${esc(p.name)}</div><div class="r">${ROLES[p.role]}, niveau ${p.level | 0}</div></div>${m.size === 6 && !m.drill ? '<div class="mini"></div>' : ''}`); this.mini = this.mec.querySelector('.mini'); }
+    this.keysEl = $('div', 'keys', R); this.K = {}; const K = (id, l, ...k) => { const e = $('div', '', this.keysEl, `<span>${l}</span>` + k.map(x => `<kbd>${esc(x)}</kbd>`).join('')); this.K[id] = e; }; const n = a => keyName(keyOf(a)), mv = [n('up'), n('left'), n('down'), n('right')].join('');
+    K('move', 'Bouger', mv); K('run', 'Courir', n('run')); K('jump', 'Sauter', n('jump')); K('serve', 'Servir (maintenir)', 'Clic'); K('spike', 'Attaquer', 'Clic'); K('aim', 'Viser', 'Clic droit'); K('bump', 'Manchette', n('bump')); K('set', 'Passe', n('set')); K('combo', 'Combinaisons', '1', '2', '3', '4'); K('tip', 'Feinte', n('tip')); K('block', 'Contrer', n('block')); K('dive', 'Plonger', n('dive')); K('call', 'Réclamer', n('call'));
+    this.toastE = $('div', 'toast', R); this.tipE = $('div', 'tip', R); this.tipE.hidden = true; this.last = ''; this.ban = null; this.tt = 0; this.rk = ''; if (matchMedia('(pointer:coarse)').matches) this.touch(g, R); this.refresh(g);
+  }
+  end() { this.root.hidden = true; this.root.innerHTML = ''; this.g = null; }
+  touch(g, R) {
+    const T = g.touch; T.used = 1; const j = $('div', 'tc joy', R, '<i></i>'), k = j.firstChild; const mv = e => { const r = j.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } T.x = x; T.y = y; T.on = 1; k.style.transform = `translate(${x * 60}%,${y * 60}%)`; }; j.onpointerdown = e => { j.setPointerCapture(e.pointerId); mv(e); }; j.onpointermove = e => { if (T.on) mv(e); }; j.onpointerup = j.onpointercancel = () => { T.on = 0; T.x = T.y = 0; k.style.transform = ''; };
+    [['Saut', 'jump', 1, 1.4], ['Attaque', 'spike', 6, 4.6], ['Manch.', 'bump', 6, 1], ['Passe', 'set', 11, 1.4], ['Plonge', 'dive', 1, 6.6], ['Contre', 'block', 11, 6]].forEach(([l, a, x, y]) => { const b = $('div', 'tc tb', R, l); b.style.right = x + 'em'; b.style.bottom = y + 'em'; b.onpointerdown = e => { e.preventDefault(); if (a === 'spike' && g.serving()) { T.hold = 1; return; } g.cmd(a); }; b.onpointerup = b.onpointercancel = () => { T.hold = 0; }; }); const p = $('div', 'tc tb', R, 'II'); p.style.cssText = 'right:1em;top:4em;width:3em;height:3em'; p.onpointerdown = () => this.onPause();
+  }
+  refresh(g) {
+    const m = g.m; if (m.drill) { this.sc.textContent = m.drill.pts + (m.drill.pts > 1 ? ' pts' : ' pt'); this.st.textContent = `Ballon ${Math.max(1, m.drill.n)} sur ${m.drill.max}`; return; }
+    this.sc.textContent = m.score[0] + ' - ' + m.score[1]; this.st.textContent = (m.bestOf > 1 ? `Set ${m.setNo}, sets ${m.sets[0]}-${m.sets[1]}, ` : '') + `en ${m.target()} points`;
+    if (this.mini) { const Z = [[80, 82], [80, 18], [50, 18], [20, 18], [20, 82], [50, 82]], L = { P: 'P', R: 'R', C: 'C', O: 'Pt', L: 'L' }; this.mini.innerHTML = m.teams[g.me.team].on.map(o => `<i class="${o.p === g.me ? 'me' : ''}" style="left:${Z[o.i][0]}%;top:${Z[o.i][1]}%">${L[o.p.role]}</i>`).join(''); }
+  }
+  proj(g, x, y, z) { const v = this.pv ||= g.cam.position.clone(); v.set(x, y, z).project(g.cam); V.x = (v.x * .5 + .5) * innerWidth; V.y = (.5 - v.y * .5) * innerHeight; V.z = v.z; return V; }
+  frame(g, B, dt) {
+    if (!this.g) return; const m = g.m, me = g.me;
+    m.players.forEach((p, i) => { const e = this.tags[i], a = g.actors[i], v = this.proj(g, a.rx, a.ry + 2.08 * p.h, a.rz); if (v.z > 1 || p.bench || v.x < -80 || v.x > innerWidth + 80) { if (!e.hidden) e.hidden = true; return; } if (e.hidden) e.hidden = false; e.style.transform = `translate(${v.x.toFixed(1)}px,${v.y.toFixed(1)}px) translate(-50%,-100%)`; });
+    if (this.dt) { const t = m.ball.team, n = m.phase === 'rally' && t >= 0 ? m.teams[t].touches : 0; this.dt.forEach((e, i) => e.classList.toggle('on', i < n)); this.dw.style.setProperty('--c', TEAM[Math.max(0, t)].c); }
+    const sv = m.phase === 'serve' && !m.toss; if (sv) { const p = m.server(); this.srv.hidden = false; const k = p.name + Math.ceil(m.pt); if (k !== this.sk) { this.sk = k; this.srv.innerHTML = `<span>${esc(p.name)} au service</span><b>${Math.ceil(m.pt)}</b>`; } } else if (!this.srv.hidden) this.srv.hidden = true;
+    if (me) {
+      const a = g.actors[me.id], h = m.phase === 'rally' && g.toMe && !me.bench; this.tome.hidden = !h; if (h) { const v = this.proj(g, a.rx, a.ry + 2.5 * me.h, a.rz); this.tome.style.transform = `translate(${v.x}px,${v.y - 30 - Math.abs(Math.sin(g.time * 7)) * 12}px) translate(-50%,-100%)`; }
+      const c = me.charge >= 0; this.cg.hidden = !c; if (c) { const v = this.proj(g, a.rx + .9, 1.6, a.rz), sw = me.want === 2 ? .84 : .78, tl = me.want === 2 ? .035 : .05; this.cg.style.transform = `translate(${v.x}px,${v.y}px) translate(0,-50%)`; this.cg.children[1].style.height = me.charge * 100 + '%'; const u = this.cg.children[0].style; u.bottom = (sw - tl) * 100 + '%'; u.height = tl * 200 + '%'; }
+      const t = m.teams[me.team], task = t.task, b = m.ball, serve = g.serving(), rally = m.phase === 'rally', mine = g.toMe, near = rally && Math.hypot(b.x - me.x, b.z - me.z) < 2.6; const on = { move: 1, run: 1, jump: rally, serve, spike: rally && (me.y > 0 || mine && task?.k === 'spike'), aim: rally || serve, bump: rally && near && b.y < 3, set: rally && near && b.y > 1.4, combo: rally && mine && task?.k !== 'spike' && t.touches === 1, tip: rally && me.y > 0, block: rally && me.front && me.role !== 'L' && b.team !== me.team, dive: rally, call: rally }, hot = { serve, spike: mine && task?.k === 'spike', bump: mine && task?.k === 'bump', set: mine && task?.k === 'set', combo: on.combo }; let k = ''; for (const i in on) k += (hot[i] ? 2 : on[i] ? 1 : 0); if (k !== this.rk) { this.rk = k; for (const i in on) { const e = this.K[i]; e.className = hot[i] ? 'on hot2' : on[i] ? 'on' : ''; } this.K.serve.hidden = !serve; }
+      this.tips(g, serve, mine, task, on);
+    }
+    // ballon hors de l'écran
+    const v = this.proj(g, B.x, B.y, B.z), off = v.z < 1 && (v.y < 0 || v.x < 0 || v.x > innerWidth) && m.ball.live; this.offb.hidden = !off; if (off) { this.offb.style.setProperty('--c', TEAM[Math.max(0, m.ball.team)].c); this.offb.style.transform = `translate(${Math.max(50, Math.min(innerWidth - 50, v.x))}px,${Math.max(74, Math.min(innerHeight - 60, v.y))}px) translate(-50%,-10%)`; }
+    for (let i = this.pops.length; i--;) { const p = this.pops[i]; p.t += dt; if (p.t > p.d) { p.e.remove(); this.pops.splice(i, 1); continue; } let x = p.x, y = p.y, z = p.z; if (p.f != null) { const a = g.actors[p.f]; x = a.rx; y = a.ry + 2.55; z = a.rz; } const v = this.proj(g, x, y, z), k = p.t / p.d, s = k < .14 ? .5 + k / .14 * .65 : k < .22 ? 1.15 - (k - .14) / .08 * .15 : 1; if (v.z > 1) { p.e.style.opacity = 0; continue; } p.e.style.opacity = k > .72 ? (1 - k) / .28 : 1; p.e.style.transform = `translate(${v.x}px,${v.y - k * 34}px) translate(-50%,-50%) scale(${s})`; }
+    if (this.tt > 0 && (this.tt -= dt) <= 0) this.toastE.style.opacity = 0;
+  }
+  tips(g, serve, mine, task, on) { // aide contextuelle, au début ou en facile
+    if (!g.cfg.tips) { return; } const k = a => `<b>${esc(keyName(keyOf(a)))}</b>`; let h = ''; const m = g.m, dn = m.drill?.tg?.n; if (dn && m.phase === 'rally') h = `Passe demandée : <b>${dn}</b>, ${COMBO[dn].n.toLowerCase()}`; else if (serve && g.me.charge < 0) h = 'Vise avec la souris, <b>maintiens le clic</b>, relâche quand la jauge est dans le vert'; else if (mine && task?.k === 'bump') h = `Cours sur l’anneau jaune, puis ${k('bump')} pour la manchette`; else if (mine && task?.k === 'set') h = `Va sous le ballon, puis ${k('set')} ou <b>1</b> à <b>4</b> pour choisir l’attaquant`; else if (mine && task?.k === 'spike') h = g.m.cfg.assist ? 'Va sur l’anneau et <b>clique</b> : ton dino saute et frappe où tu vises' : `${k('jump')} pour sauter, puis <b>clic</b> pour frapper où tu vises`; else if (on.block && m.ball.kind === 'set') h = `Contre l’attaque : place-toi au filet, puis ${k('block')}`; if (h !== this.last) { this.last = h; this.tipE.hidden = !h; if (h) this.tipE.innerHTML = h; }
+  }
+  pop(t, x, y, z, c, f) { if (!this.g || this.pops.length > 14) return; const e = $('div', 'pp ' + c, this.root); e.textContent = t; this.pops.push({ e, x, y, z, t: 0, d: c === 'perf' ? 1 : c.startsWith('call') ? 1.3 : .8, f }); }
+  toast(t) { this.toastE.textContent = t; this.toastE.style.opacity = 1; this.tt = 1.3; }
+  serve() { this.ban?.remove(); this.ban = null; this.refresh(this.g); }
+  point(e, p, us) {
+    this.ban?.remove(); const m = this.g.m, [a, b] = e.score, C = TEAM[p ? p.team : e.team].c; this.refresh(this.g); this.ban = $('div', 'ban', this.root, `<div class="sc"><span class="${e.team === 0 ? 'w' : ''}" style="background:${TEAM[0].c}">${a}</span><span class="${e.team === 1 ? 'w' : ''}" style="background:${TEAM[1].c}">${b}</span></div>${p ? `<div class="who" style="--c:${C}"><u style="background-image:url(assets/portraits/${esc(p.skin)}.webp)"></u>${esc(p.name)}<em>${esc(e.why)}</em></div>` : `<div class="who" style="--c:${C};padding-left:1.2em">${esc(e.why)}</div>`}${e.note ? `<div class="note gold">${e.note}</div>` : ''}`);
+  }
+  setEnd(e) { this.ban?.remove(); this.ban = $('div', 'ban', this.root, `<div class="note gold" style="font-size:3.4em">${e.team === (this.g.me ? this.g.me.team : 0) ? 'Set gagné !' : 'Set perdu'}</div><div class="lil" style="font-size:1.6em">${e.score[0]} - ${e.score[1]}, sets ${e.sets[0]} - ${e.sets[1]}</div>`); }
+  drill(e, d) { this.refresh(this.g); this.ban?.remove(); this.ban = $('div', 'ban', this.root, `<div class="note ${e.pts === 3 ? 'gold' : 'out'}">${esc(e.msg)}</div>${e.pts ? `<div class="lil" style="font-size:1.9em">+${e.pts}</div>` : ''}`); setTimeout(() => { if (this.ban) { this.ban.remove(); this.ban = null; } }, 1300); }
+  finish(w) { this.ban?.remove(); this.ban = $('div', 'fin ' + (w ? 'gold' : 'out'), this.root, w ? 'Match gagné !' : 'Match perdu'); this.refresh(this.g); }
+}
